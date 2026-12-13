@@ -50,7 +50,7 @@ func (s *Service) issue(ctx context.Context, e *registry.Entry) error {
 // lockKeys are the Postgres advisory lock keys of an issuance: one per DNS-01 record name
 // (_acme-challenge.<name without "*.">), sorted. Two issuances that write the same TXT record (other keys
 // of the same names, a name set next to a registered key, overlapping name sets) never run at the same
-// time: some DNS providers (acme-dns) keep only the latest values of a record.
+// time: some DNS providers (acme-dns) keep only the most recent values of a record.
 func lockKeys(sans []string) []int64 {
 	var records []string
 	for _, n := range sans {

@@ -380,7 +380,7 @@ no access to the domains' DNS.
 
   For a domain missing from the storage lego registers an account itself and the issuance fails with
   the CNAME to create (or with the refused registration, when it is disabled).
-- acme-dns keeps the latest two TXT values per account, enough for `*.example.com` + `example.com` in
+- acme-dns keeps the two most recent TXT values per account, enough for `*.example.com` + `example.com` in
   one order; the per-record issuance locks keep other orders of the same names from overwriting them.
 
 ### Metrics and alerts
