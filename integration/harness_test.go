@@ -33,8 +33,8 @@ import (
 )
 
 const (
-	pebbleImage = "ghcr.io/letsencrypt/pebble:latest"
-	challImage  = "ghcr.io/letsencrypt/pebble-challtestsrv:latest"
+	pebbleImage = "ghcr.io/letsencrypt/pebble:2.10.3"
+	challImage  = "ghcr.io/letsencrypt/pebble-challtestsrv:2.10.3"
 	pgImage     = "postgres:17-alpine"
 )
 

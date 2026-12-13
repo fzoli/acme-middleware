@@ -38,7 +38,7 @@ import (
 
 const (
 	legoImage    = "goacme/lego:v4.28.0" // the lego version of Traefik v3.6.1
-	certbotImage = "certbot/certbot:latest"
+	certbotImage = "certbot/certbot:v5.11.0"
 	traefikImage = "traefik:v3.6.1"
 )
 
