@@ -35,7 +35,8 @@ flowchart LR
 [`examples/quickstart`](examples/quickstart) runs everything locally, with no domain and no real CA: the
 middleware, Postgres, [Pebble](https://github.com/letsencrypt/pebble) as the upstream CA and
 pebble-challtestsrv as the DNS server for DNS-01. A one-shot `init` container generates the account
-key and a fixed key for `*.example.com` with its CSR in `examples/quickstart/data`.
+key and a fixed key for `*.example.com` with its CSR in `examples/quickstart/data`. Needs Docker
+Compose, and `curl` and `openssl` on the host for `try.sh`.
 
 ```sh
 cd examples/quickstart
