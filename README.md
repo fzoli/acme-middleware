@@ -86,6 +86,9 @@ refusal is replayed without asking the CA: `rateLimited` (ACME), `429` with `Ret
 /cert`). Registered keys are served their stale certificate while it is valid. A refused request costs
 nothing at Let's Encrypt (refusals spend no tokens; failed validations do).
 
+The limits of the upstream CAs (Let's Encrypt, Google Trust Services, ZeroSSL, Sectigo, SSL.com, DigiCert) are
+collected in [docs/acme-ca-limits.md](docs/acme-ca-limits.md).
+
 The middleware keeps two limits of its own, both set by the preset `RATE_LIMITS`:
 
 | Limit | `letsencrypt` (default) | `google` | `zerossl` | Variable |
@@ -139,12 +142,32 @@ Main listener (`LISTEN_ADDR`, public):
 
 | Path | |
 |---|---|
-| `GET /acme/directory` | ACME directory: the `caServer` / `--server` of the clients |
-| `POST /acme/...` | new-nonce, new-account, new-order, order, authz, chall, finalize, cert |
+| `GET /acme/directory` | ACME directory: the `caServer` / `--server` of the clients; `meta.externalAccountRequired` follows `API_KEY_REQUIRED` |
+| `HEAD`, `GET /acme/new-nonce` | fresh `Replay-Nonce` (`200` / `204`) |
+| `POST /acme/new-account` | new account, or the existing one with `onlyReturnExisting`; EAB with the API key |
+| `POST /acme/account/{id}` | account object; `{"status":"deactivated"}` deactivates it |
+| `POST /acme/new-order`, `/acme/order/{id}` | order, created `ready`; refused at once: `rejectedIdentifier` for names nothing registers, `unauthorized` for a name set without the API key |
+| `POST /acme/authz/{order}/{idx}`, `/acme/chall/{order}/{idx}` | authorizations and challenges: always `valid`, the client proves nothing (the middleware validates at the upstream CA) |
+| `POST /acme/finalize/{id}` | CSR of the order: matched against the registry, the certificate comes from the cache or a new upstream issuance |
+| `POST /acme/cert/{id}` | PEM chain, POST-as-GET |
 | `GET /acme/renewal-info/{certID}` | ARI (RFC 9773) for the certificates the middleware issued, see below |
-| `POST /cert` | body: PEM CSR; answer: PEM chain (`200`), `403` refused, `502` issuance failed, `401` API key |
+| `POST /acme/revoke-cert`, `/acme/key-change` | in the directory for clients that expect them; always `unauthorized` |
+| `POST /cert` | body: PEM CSR (at most 64 KiB), `Authorization: Bearer <API_KEY>`; answer: PEM chain (`200`, `application/pem-certificate-chain`), see below |
 
-Management listener (`MANAGEMENT_ADDR`, keep internal): `GET /metrics`, `GET /healthz`. The image has no shell: use `acme-middleware healthcheck` as container health check.
+Every ACME response has `Cache-Control: no-store`, a `Link: rel="index"` and, except the directory and
+renewalInfo, a fresh `Replay-Nonce`; errors are RFC 8555 problem documents.
+
+`POST /cert` answers: `400` not a PEM CSR, `401` missing or wrong API key, `403` refused (no registered
+key or name set allows it; the body says why), `429` the upstream CA's rate limit (with `Retry-After`
+when known), `502` issuance failed, `500` internal error. A client that gives up does not stop the
+issuance: it goes on in the background and a later request gets the certificate.
+
+Management listener (`MANAGEMENT_ADDR`, keep internal): `GET /metrics` (Prometheus, see
+[Metrics and alerts](#metrics-and-alerts)), `GET /healthz` (`200 ok`, `503` when the database does not
+answer). The image has no shell: use `acme-middleware healthcheck` as container health check.
+
+Behind a proxy: URLs are built from `PUBLIC_URL`, or from `Host` and `X-Forwarded-Proto`; logs and the
+serving log record the first `X-Forwarded-For` hop as the client address.
 
 Not supported: `revokeCert` and `keyChange` for clients (revocation is an operator command, see
 below), `notBefore` / `notAfter` in orders. A client's `replaces` in newOrder is accepted and ignored
@@ -230,7 +253,8 @@ and the EAB.
 
 **Traefik** (v3.6.1 verified): the fixed key cannot be configured, but Traefik renews with the key
 stored in `acme.json`. Preload `acme.json` with the fixed key and the current certificate (from
-`POST /cert`); from then on Traefik renews with the fixed key.
+`POST /cert`); from then on Traefik renews with the fixed key. `contrib/acme_json_preload.py` does
+the merge: it never overwrites a newer certificate of the fixed key that Traefik renewed meanwhile.
 
 ```yaml
 certificatesResolvers:
@@ -360,7 +384,8 @@ bound, ARI renewals inside the window do not count at Let's Encrypt),
 7 days; approximate: a name set whose certificates were all deleted counts as new again),
 `acme_middleware_account_orders` (orders of the account in the window of `rate_limit{limit="account"}`, all kinds).
 
-A Grafana dashboard built on these metrics:
+A Grafana dashboard built on these metrics (`contrib/grafana-dashboard.json`; pick the Prometheus data source in its
+`Data source` selector):
 
 ![Grafana dashboard: certificates, rate limit usage, requests, failures, memory and CPU](docs/grafana_dashboard.png)
 
