@@ -1,0 +1,100 @@
+# Quick start: the middleware with a local test CA, nothing leaves the machine.
+#
+#   Pebble               test ACME CA (Let's Encrypt's), stands in for Let's Encrypt
+#   pebble-challtestsrv  mock DNS server, the middleware writes its DNS-01 TXT records here
+#   Postgres             the middleware's database
+#   init                 one-shot: generates the upstream account key, a demo key and its CSR in ./data
+#
+#   docker compose up -d
+#   ./try.sh             # POST /cert with the demo CSR, prints the issued certificate
+#
+# The certificates are signed by Pebble's throwaway root and trusted nowhere. Not for production:
+# fixed API key, plain HTTP, demo keys readable by everyone in ./data.
+name: acme-middleware-quickstart
+
+services:
+  acme-middleware:
+    image: docker.io/progfarkas/acme-middleware:841d9aa
+    environment:
+      DATABASE_URL: postgres://acme:acme@postgres:5432/acme?sslmode=disable
+      CSR_DIR: /data/csr
+      ACME_ACCOUNT_KEY_FILE: /data/account.pem
+      ACME_DIRECTORY_URL: https://pebble:14000/dir
+      ACME_CA_FILE: /pebble-certs/pebble.minica.pem # Pebble's HTTPS root
+      DNS_PROVIDER: challtestsrv
+      CHALLTESTSRV_URL: http://challtestsrv:8055
+      DNS_RESOLVERS: challtestsrv:8053
+      DNS_SKIP_PROPAGATION_CHECK: "true"
+      PUBLIC_URL: http://localhost:${PORT:-8080}
+      API_KEY_ID: demo
+      API_KEY: ZGVtby1rZXktZG8tbm90LXVzZS1pbi1wcm9kdWN0aW9u # base64url, EAB HMAC and Bearer key of the clients
+      LOG_LEVEL: debug
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080" # ACME server + POST /cert
+      - "127.0.0.1:${MANAGEMENT_PORT:-8081}:8081" # /metrics, /healthz
+    volumes:
+      - ./data:/data:ro
+      - pebble-certs:/pebble-certs:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/acme-middleware", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      pebble:
+        condition: service_started
+
+  init:
+    image: docker.io/library/alpine:3.22
+    volumes:
+      - .:/work
+    command:
+      - sh
+      - -euc
+      - |
+        apk add --no-cache -q openssl
+        mkdir -p /work/data/csr
+        cd /work/data
+        # Upstream ACME account key (Let's Encrypt account in production: back it up).
+        [ -f account.pem ] || openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out account.pem
+        # A fixed key for *.example.com: the key goes to the servers, its CSR registers it in the middleware.
+        [ -f example-com.key ] || openssl req -new -newkey rsa:2048 -nodes \
+          -keyout example-com.key -out csr/example-com.pem \
+          -subj "/CN=*.example.com" -addext "subjectAltName=DNS:*.example.com,DNS:example.com"
+        chmod 0644 account.pem example-com.key csr/example-com.pem # demo only
+        chown -R "$(stat -c %u:%g /work)" /work/data # owned by you, not root
+
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: acme
+      POSTGRES_PASSWORD: acme
+      POSTGRES_DB: acme
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "acme"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:latest
+    command: ["-config", "/test/config/pebble-config.json", "-dnsserver", "challtestsrv:8053"]
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+    volumes:
+      - pebble-certs:/test/certs # the empty volume gets the image's certificates, the middleware reads the root
+
+  challtestsrv:
+    image: ghcr.io/letsencrypt/pebble-challtestsrv:latest
+    command: ["-management", ":8055", "-dnsserver", ":8053", "-defaultIPv4", "127.0.0.1", "-defaultIPv6", "",
+              "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", ""]
+
+volumes:
+  postgres:
+  pebble-certs:

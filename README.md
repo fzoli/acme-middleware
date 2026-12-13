@@ -30,6 +30,24 @@ flowchart LR
     le -. "checks TXT" .-> dns
 ```
 
+## Quick start
+
+[`examples/quickstart`](examples/quickstart) runs everything locally, with no domain and no real CA: the
+middleware, Postgres, [Pebble](https://github.com/letsencrypt/pebble) as the upstream CA and
+pebble-challtestsrv as the DNS server for DNS-01. A one-shot `init` container generates the account
+key and a fixed key for `*.example.com` with its CSR in `examples/quickstart/data`.
+
+```sh
+cd examples/quickstart
+docker compose up -d --wait
+./try.sh                  # POST /cert with the CSR: the first call issues from Pebble, the next ones come from the cache
+docker compose down -v    # rm -rf data to start over with new keys
+```
+
+The middleware listens on plain HTTP at `localhost:8080`, with the fixed demo API key from
+`compose.yml`. ACME clients (Traefik, lego, certbot) need an HTTPS directory, so they need a TLS
+proxy in front, as in production.
+
 ## How it works
 
 - **Registered CSRs are the configuration.** Each CSR in `CSR_DIR` binds one public key to one name
