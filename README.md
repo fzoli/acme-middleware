@@ -8,27 +8,7 @@ and renewal, and waits out the CA's rate limits (see [Rate limits](#rate-limits)
 - Towards Let's Encrypt it is an **ACME client** with DNS-01 on Route 53 or acme-dns.
 - It also has a plain **`POST /cert`** endpoint (CSR in, PEM chain out) for deploy tooling.
 
-```mermaid
-flowchart LR
-    subgraph hosts["Servers of *.example.com"]
-        direction TB
-        subgraph s1["Server 1"]
-            k1[/"private key K"/] -.- t1["Traefik"]
-        end
-        subgraph s2["Server 2"]
-            k2[/"private key K"/] -.- t2["Traefik"]
-        end
-        subgraph sn["Server N"]
-            kn[/"private key K"/] -.- tn["Traefik"]
-        end
-    end
-
-    t1 & t2 & tn -- "ACME: CSR signed by K" --> mw["acme-middleware"]
-    mw <-->|"certificate cache,<br/>orders, locks"| db[("PostgreSQL")]
-    mw -- "ACME: one order<br/>per key and renewal" --> le["Let's Encrypt"]
-    mw -- "DNS-01 TXT record" --> dns["DNS"]
-    le -. "checks TXT" .-> dns
-```
+![acme-middleware architecture: Traefik servers sharing one key, the middleware, PostgreSQL, Let's Encrypt and DNS](docs/architecture.svg)
 
 ## Quick start
 
