@@ -36,7 +36,7 @@ type Upstream interface {
 type Options struct {
 	// IssueTimeout bounds one issuance, including waiting for another instance's lock.
 	IssueTimeout time.Duration
-	// LockPoll is how often a waiting instance retries the per-key lock.
+	// LockPoll is how often a waiting instance retries the advisory locks of the DNS-01 records.
 	LockPoll time.Duration
 	// BackoffBase and BackoffMax: after n consecutive failures no new attempt is made for
 	// min(BackoffBase * 2^(n-1), BackoffMax); requests in that time get the last error.
@@ -156,8 +156,7 @@ const (
 )
 
 func storedIssueError(msg string, until time.Time) *IssueError {
-	limited := strings.HasPrefix(msg, rateLimitedByBudget) || strings.HasPrefix(msg, rateLimitedByCA) ||
-		strings.HasPrefix(msg, "rate limited by the middleware: ") // stored by an earlier version
+	limited := strings.HasPrefix(msg, rateLimitedByBudget) || strings.HasPrefix(msg, rateLimitedByCA)
 	ie := &IssueError{Msg: msg, Until: until, RateLimited: limited}
 	if limited {
 		ie.RetryAt = until

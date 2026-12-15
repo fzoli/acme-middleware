@@ -112,11 +112,6 @@ func FromEnv() (*Config, error) {
 	c.APIKeyRequired = boolean("API_KEY_REQUIRED", true, &errs)
 	c.RateLimits = get("RATE_LIMITS", "letsencrypt")
 	c.NameSetWeeklyLimit = integer("NAME_SET_WEEKLY_LIMIT", 0, &errs)
-	for _, removed := range []string{"REGISTERED_DOMAIN_WEEKLY_LIMIT", "ACCOUNT_ORDERS_LIMIT"} {
-		if os.Getenv(removed) != "" {
-			errs = append(errs, fmt.Errorf("%s is no longer supported: the upstream CA enforces its limits itself", removed))
-		}
-	}
 	c.UpstreamRequestsPerSecond = integer("UPSTREAM_REQUESTS_PER_SECOND", 0, &errs)
 	c.MaxParallelIssuances = integer("MAX_PARALLEL_ISSUANCES", 0, &errs)
 

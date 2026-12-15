@@ -59,9 +59,4 @@ func TestLimitNumbers(t *testing.T) {
 	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "NAME_SET_WEEKLY_LIMIT must be at least 1") {
 		t.Fatalf("0: %v", err)
 	}
-	t.Setenv("NAME_SET_WEEKLY_LIMIT", "")
-	t.Setenv("ACCOUNT_ORDERS_LIMIT", "80")
-	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "ACCOUNT_ORDERS_LIMIT is no longer supported") {
-		t.Fatalf("removed variable: %v", err)
-	}
 }

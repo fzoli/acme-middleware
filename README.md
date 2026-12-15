@@ -123,7 +123,6 @@ The middleware keeps two limits of its own, both set by the preset `RATE_LIMITS`
 - **Requests**: the upstream HTTP requests of **one instance** are spaced evenly (no burst), so many
   issuances starting at once (a database restore, many new clusters) do not get `429`. An issuance is
   some 10-20 requests, so 5 a second adds a few seconds to it. With N instances give each its share.
-- `REGISTERED_DOMAIN_WEEKLY_LIMIT` and `ACCOUNT_ORDERS_LIMIT` (earlier versions) stop the start-up.
 - **Usage warnings** (nothing refused by them), alerted at 80 %: certificates per name set in the last
   7 days against the name set budget; new name sets per registered domain in the last 7 days against
   the CA's domain limit (`letsencrypt`: 50); the account's orders in the CA's account window against
@@ -318,8 +317,8 @@ same from a Traefik `acme.json` (e.g. for MediaMTX next to Traefik).
 
 ## Operations
 
-- **Multiple instances** share the Postgres database; all of them run the renewal loop, the per-key
-  lock keeps the issuance single.
+- **Multiple instances** share the Postgres database; all of them run the renewal loop, the advisory
+  locks of the DNS-01 records keep the issuance of the same names single.
 - **Unauthenticated requests write nothing** to the database. ACME anti-replay nonces are stateless
   (HMAC under a key derived from the Let's Encrypt account key, so every instance accepts the others'
   nonces); a nonce is recorded as used, until it expires (1 h), only after the request signature
@@ -395,8 +394,8 @@ no access to the domains' DNS.
 `externalAccountRequired`, `accountDoesNotExist`, `badNonce`, `malformed`, `serverInternal`, ...),
 `acme_middleware_accounts_created_total{eab}`, `acme_middleware_accounts_bound_total`,
 `acme_middleware_rate_limited_total{limit}` (`names`: the name set budget, `upstream`: the CA's rate limits),
-`acme_middleware_rate_limit{limit,window,preset}` (`names` / `7d`, `requests` / `1s`, and `domain` / `7d`: the CA's
-limit, not enforced, for the warning; one not in force has no series),
+`acme_middleware_rate_limit{limit,window,preset}` (`names` / `7d`, `requests` / `1s`, and `domain` / `7d`, `account` /
+`3h` or `1h`: the CA's limits, not enforced, for the warnings; one not in force has no series),
 `acme_middleware_name_set_certificates{names}` (certificates of the name set in the last 7 days, all keys: an upper
 bound, ARI renewals inside the window do not count at Let's Encrypt),
 `acme_middleware_registered_domain_new_name_sets{domain}` (name sets whose first stored certificate is from the last
@@ -456,9 +455,10 @@ make generate           # sqlc (Docker), after changing db/queries.sql or db/mig
 make image              # progfarkas/acme-middleware:<commit>
 ```
 
-Layout: `cmd/acme-middleware` (serve, revoke, inspect-csr), `internal/acmeserver` (ACME server),
-`internal/certapi` (`POST /cert`), `internal/issuer` (cache, lock, backoff, renewal loop),
-`internal/upstream` (Let's Encrypt client on lego v5), `internal/registry` (CSRs, name sets), `db/` (goose
+Layout: `cmd/acme-middleware` (serve, revoke, inspect-csr, healthcheck, version), `internal/app` (wiring),
+`internal/config` (environment), `internal/acmeserver` (ACME server), `internal/certapi` (`POST /cert`),
+`internal/issuer` (cache, DNS-01 record locks, backoff, rate limits, renewal loop), `internal/upstream`
+(upstream ACME client on lego v5), `internal/registry` (CSRs, name sets), `internal/metrics`, `db/` (goose
 migrations, sqlc queries), `internal/dbq` (generated), `integration/` (testcontainers tests).
 
 The integration tests cover: `POST /cert` (cold, cached, refusals), ACME with the lego library
@@ -475,7 +475,8 @@ parallel issuance bound, the usage metrics (certificates per name set, new name 
 account binding (Pebble with EAB: refused without it, account created with it, existing account looked up
 without sending it again, issuance through it), the
 `zerossl` preset against Pebble with EAB (issuance, only the request rate exported), the request spacing
-(unit test), the lego CLI, certbot `--csr` and Traefik
+(unit test), `dns-persist-01` against Pebble (issuance with the published record, failure naming the
+missing one), `contrib/fetch-cert.sh` (installs on change, runs the hook), the lego CLI, certbot `--csr` and Traefik
 v3.6.1 with a preloaded `acme.json`; for name sets the standard setups: Traefik with EAB and its own
 key (first issuance, renewal reusing the key) and certbot `certonly` + `renew` (new key on renewal). Not covered: a lego client giving up after 30 s on a slow
 issuance (Pebble is faster), a real CA's rate limit answer (Pebble has none, staging's are far higher;

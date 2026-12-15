@@ -41,9 +41,6 @@ func TestRefusalMessage(t *testing.T) {
 			t.Errorf("%s: %+v", r.limit, ie)
 		}
 	}
-	if ie := storedIssueError("rate limited by the middleware: 5 certificates", at); !ie.RateLimited {
-		t.Error("a refusal stored by an earlier version is still a rate limit refusal")
-	}
 	if ie := storedIssueError("acme: error: 400 :: badCSR", at); ie.RateLimited || !ie.RetryAt.IsZero() {
 		t.Error("a failure is not a rate limit refusal")
 	}

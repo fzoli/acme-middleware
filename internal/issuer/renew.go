@@ -108,7 +108,8 @@ func (s *Service) ClientRenewalWindow(ctx context.Context, certID string) (Renew
 }
 
 // Run is the proactive loop: issue missing certificates, renew at the renewal time, poll ARI, export
-// metrics and clean up. It runs in every instance; the per-key lock keeps issuance single.
+// metrics and clean up. It runs in every instance; the advisory locks of the DNS-01 records keep
+// the issuance of the same names single.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(s.opts.CheckInterval)
 	defer t.Stop()
